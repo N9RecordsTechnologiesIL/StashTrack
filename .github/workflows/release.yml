@@ -99,19 +99,21 @@ jobs:
 
       - name: Build VST3 (embedded bundle)
         env:
+          CMAKE_BUILD_PARALLEL_LEVEL: "4"
           STASHTRACK_POSTHOG_KEY: ${{ secrets.STASHTRACK_POSTHOG_KEY }}
         run: |
           cmake -S StashTrack -B build -DCMAKE_BUILD_TYPE=Release \
             '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DJUCE_SOURCE_DIR="${{ github.workspace }}/JUCE" -DSTASHTRACK_VSREACT_DEV=OFF
-          cmake --build build --target StashTrack_VST3 --config Release --parallel 4
+          cmake --build build --target StashTrack_VST3 --config Release
 
       - name: Verify and package the universal VST3
         run: |
           VERSION="${RELEASE_TAG#v}"
           VST3="build/StashTrack_artefacts/Release/VST3/StashTrack.vst3"
-          lipo -verify_arch arm64 x86_64 "$VST3/Contents/MacOS/StashTrack"
-          lipo -archs "$VST3/Contents/MacOS/StashTrack"
+          BINARY="$VST3/Contents/MacOS/StashTrack"
+          lipo "$BINARY" -verify_arch arm64 x86_64
+          lipo "$BINARY" -archs
           sh StashTrack/installer/macos/build-pkg.sh "$VST3" "$VERSION" dist
           cp "dist/StashTrackv${VERSION}-macOS.pkg" "dist/StashTrack-macOS.pkg"
 
