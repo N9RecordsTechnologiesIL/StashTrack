@@ -4,7 +4,7 @@ name: Release
 # (or on demand) and attaches them to the GitHub release for that tag.
 #
 #   Windows: full Inno Setup installer (bundles yt-dlp/ffmpeg/deno/uv/VC++).
-#   macOS:   unsigned .pkg installing the VST3 (tools via brew, not bundled).
+#   macOS:   unsigned .pkg installing the universal VST3 (tools via brew, not bundled).
 #   Linux:   tar.gz with the VST3 + install.sh (tools via apt, not bundled).
 
 on:
@@ -15,6 +15,10 @@ on:
       tag:
         description: "Existing tag to build and upload assets for (e.g. v0.8)"
         required: true
+      macos_preview:
+        description: "Build a macOS installer as an Actions artifact without publishing a release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -25,6 +29,7 @@ env:
 jobs:
   windows-installer:
     name: Windows installer
+    if: ${{ !inputs.macos_preview }}
     runs-on: blacksmith-8vcpu-windows-2025
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +71,8 @@ jobs:
 
   macos-pkg:
     name: macOS pkg
-    runs-on: blacksmith-6vcpu-macos-latest
+    # JUCE's VST3 manifest step loads the plug-in's Intel slice on Sequoia.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,23 +100,41 @@ jobs:
           STASHTRACK_POSTHOG_KEY: ${{ secrets.STASHTRACK_POSTHOG_KEY }}
         run: |
           cmake -S StashTrack -B build -DCMAKE_BUILD_TYPE=Release \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DJUCE_SOURCE_DIR="${{ github.workspace }}/JUCE" -DSTASHTRACK_VSREACT_DEV=OFF
           cmake --build build --target StashTrack_VST3 --config Release --parallel 4
 
-      - name: Package + upload
+      - name: Verify and package the universal VST3
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          VST3="build/StashTrack_artefacts/Release/VST3/StashTrack.vst3"
+          lipo -verify_arch arm64 x86_64 "$VST3/Contents/MacOS/StashTrack"
+          lipo -archs "$VST3/Contents/MacOS/StashTrack"
+          sh StashTrack/installer/macos/build-pkg.sh "$VST3" "$VERSION" dist
+          cp "dist/StashTrackv${VERSION}-macOS.pkg" "dist/StashTrack-macOS.pkg"
+
+      - name: Upload preview installer
+        if: ${{ inputs.macos_preview }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: StashTrack-macOS-preview
+          path: dist/StashTrack-macOS.pkg
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload release installers
+        if: ${{ !inputs.macos_preview }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ env.RELEASE_TAG }}"
+          TAG="$RELEASE_TAG"
           VERSION="${TAG#v}"
-          VST3=$(find build -type d -name "StashTrack.vst3" | head -n 1)
-          sh StashTrack/installer/macos/build-pkg.sh "$VST3" "$VERSION" dist
-          cp "dist/StashTrackv${VERSION}-macOS.pkg" "dist/StashTrack-macOS.pkg"
           gh release create "$TAG" --repo N9RecordsTechnologiesIL/StashTrack --title "StashTrack $TAG" --notes "Automated multi-platform build." 2>/dev/null || true
           gh release upload "$TAG" "dist/StashTrackv${VERSION}-macOS.pkg" "dist/StashTrack-macOS.pkg" --repo N9RecordsTechnologiesIL/StashTrack --clobber
 
   linux-tarball:
     name: Linux tarball
+    if: ${{ !inputs.macos_preview }}
     runs-on: blacksmith-8vcpu-ubuntu-2204
     steps:
       - uses: actions/checkout@v4
