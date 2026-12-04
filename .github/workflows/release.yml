@@ -92,6 +92,8 @@ jobs:
       - name: Build UI bundle
         run: |
           bun install
+          bun run --cwd vsreact/js build:dist
+          bun run --cwd vsreact/js-posthog build:dist
           cd StashTrack/jsui-vsreact
           bun run build
 
