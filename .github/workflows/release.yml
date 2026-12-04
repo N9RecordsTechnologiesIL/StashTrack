@@ -129,18 +129,17 @@ jobs:
       - name: Test audio download on Intel macOS with a Finder-style PATH
         if: ${{ inputs.macos_preview }}
         timeout-minutes: 15
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
           test "$(uname -m)" = x86_64
           cmake --build build --target StashTrackTests StashTrackDownloadProbe --config Release --parallel 4
           ctest --test-dir build -C Release -R '^StashTrackDownloadUtils$' --output-on-failure
-          brew_bin="$(brew --prefix)/bin"
-          for tool in uv ffmpeg deno; do
-            if [[ ! -x "$brew_bin/$tool" ]]; then brew install "$tool"; fi
-          done
-          test -x "$brew_bin/uvx"
-          python3 - "$PWD/build/StashTrackDownloadProbe_artefacts/Release/StashTrackDownloadProbe" "$brew_bin/ffmpeg" <<'PY'
+          package="$RUNNER_TEMP/MacPorts-2.12.7-15-Sequoia.pkg"
+          curl -fsSL --retry 3 -o "$package" https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg
+          printf '%s  %s\n' '87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63' "$package" | shasum -a 256 -c -
+          sudo installer -pkg "$package" -target /
+          sudo /opt/local/bin/port -b -N install uv ffmpeg deno
+          test -x /opt/local/bin/uvx
+          python3 - "$PWD/build/StashTrackDownloadProbe_artefacts/Release/StashTrackDownloadProbe" /opt/local/bin/ffmpeg <<'PY'
           from functools import partial
           from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
           import os

@@ -68,7 +68,7 @@ namespace
        #if JUCE_MAC
         auto folders = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("PATH", {}), ":", {});
 
-        // GUI hosts may launch with a PATH that omits Homebrew and user tools.
+        // GUI hosts may launch with a PATH that omits package managers and user tools.
         folders.add (juce::File::getSpecialLocation (juce::File::userHomeDirectory)
                          .getChildFile (".local/bin").getFullPathName());
        #if JUCE_ARM
@@ -78,6 +78,7 @@ namespace
         folders.add ("/usr/local/bin");
         folders.add ("/opt/homebrew/bin");
        #endif
+        folders.add ("/opt/local/bin");
 
         for (const auto& folder : folders)
         {
@@ -699,7 +700,7 @@ DownloadJobResult downloadAudioWithYtDlp (const juce::String& url,
     juce::ChildProcess process;
     const auto command = buildYtDlpCommand (url, downloadFolder, options);
    #if JUCE_MAC
-    constexpr auto launchFailureMessage = "Could not start the download tools. Install uv, ffmpeg, and deno with Homebrew, then try again.";
+    constexpr auto launchFailureMessage = "Could not start the download tools. Install uv, ffmpeg, and deno with Homebrew or MacPorts, then try again.";
    #else
     constexpr auto launchFailureMessage = "Could not start yt-dlp. Run the StashTrack installer so yt-dlp.exe and its helper tools are copied next to the plug-in.";
    #endif
