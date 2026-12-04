@@ -61,7 +61,9 @@ Grab the latest build for your platform from
 | **macOS** | `StashTrack-macOS.pkg` | Universal VST3 for Intel and Apple Silicon on macOS 15 Sequoia or later. Installs to `/Library/Audio/Plug-Ins/VST3`. |
 | **Linux** | `StashTrack-linux-x86_64.tar.gz` | Run `./install.sh` (installs to `~/.vst3`). Needs `ffmpeg` and `yt-dlp` on PATH. |
 
-On macOS, install the download tools with `brew install uv ffmpeg deno`. StashTrack uses `uv` to manage `yt-dlp`. The installer is unsigned. If macOS blocks it, follow Apple's **Open Anyway** steps in System Settings → Privacy & Security. [Apple Support](https://support.apple.com/en-us/102445)
+On macOS, install the download tools with `sudo port install uv ffmpeg deno` via MacPorts or `brew install uv ffmpeg deno` via Homebrew. MacPorts provides prebuilt tools for Intel Sequoia. StashTrack uses `uv` to manage `yt-dlp`. [Install MacPorts](https://www.macports.org/install.php)
+
+The macOS installer is unsigned. If macOS blocks it, follow Apple's **Open Anyway** steps in System Settings → Privacy & Security. [Apple Support](https://support.apple.com/en-us/102445)
 
 After installing or replacing an earlier build, run a verified plug-in scan in FL Studio's Plugin Manager. [FL Studio plug-in installation guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_externalplugins.htm)
 

@@ -36,9 +36,9 @@ The download buttons use local routes that redirect to the latest GitHub release
 
 - `/download/windows` serves the Windows installer.
 - `/download/macos` serves `StashTrack-macOS.pkg`, the unsigned universal VST3
-  installer for Intel and Apple Silicon on macOS 15 Sequoia or later. Mac users
-  can install download tools with `brew install uv ffmpeg deno`. StashTrack uses
-  uv to run yt-dlp.
+  installer for Intel and Apple Silicon on macOS 15 Sequoia or later. Install the
+  download tools with `sudo port install uv ffmpeg deno` via MacPorts or
+  `brew install uv ffmpeg deno` via Homebrew. StashTrack uses uv to run yt-dlp.
 - `/download/linux` serves the Linux x86_64 tarball.
 
 The visible version labels call `/api/latest-release`, which uses the same

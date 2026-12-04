@@ -11,6 +11,7 @@ const VSREACT_URL = 'https://vsreact.n9records.com'
 const DOWNLOAD_URL = '/download/windows'
 const DOWNLOAD_MACOS_URL = '/download/macos'
 const DOWNLOAD_LINUX_URL = '/download/linux'
+const MACPORTS_INSTALL_URL = 'https://www.macports.org/install.php'
 const FL_STUDIO_PLUGIN_GUIDE_URL =
   'https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_externalplugins.htm'
 
@@ -300,8 +301,12 @@ export default function Home() {
               One universal installer for macOS 15 Sequoia or later. It installs
               the VST3 to /Library/Audio/Plug-Ins/VST3. If macOS blocks the unsigned
               package, open System Settings, go to Privacy &amp; Security, and
-              click Open Anyway. Run <code>brew install uv ffmpeg deno</code> in
-              Terminal. StashTrack uses uv to run yt-dlp.
+              click Open Anyway.
+            </p>
+            <p>
+              Install the download tools with <code>sudo port install uv ffmpeg deno</code>{' '}
+              or <code>brew install uv ffmpeg deno</code>.{' '}
+              <a href={MACPORTS_INSTALL_URL}>MacPorts</a> provides prebuilt tools for Intel Sequoia.
             </p>
             <a className={styles.ghostButton} href={DOWNLOAD_MACOS_URL} data-hover>
               DOWNLOAD .PKG

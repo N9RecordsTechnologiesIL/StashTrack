@@ -4,8 +4,8 @@
 #
 #   build-pkg.sh <path-to-StashTrack.vst3> <version> <out-dir>
 #
-# Install runtime tools with `brew install uv ffmpeg deno` before downloading
-# audio. StashTrack uses uv to manage yt-dlp.
+# Install runtime tools with `sudo port install uv ffmpeg deno` or
+# `brew install uv ffmpeg deno`. StashTrack uses uv to manage yt-dlp.
 # For the unsigned pkg, use Open Anyway under System Settings > Privacy &
 # Security if macOS blocks the installer.
 set -eu
