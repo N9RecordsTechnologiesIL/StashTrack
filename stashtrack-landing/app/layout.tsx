@@ -20,14 +20,14 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: 'StashTrack — Sample the web from inside your DAW',
   description:
-    'StashTrack is a VST3 by N9 Records for Windows, macOS, and Linux. Paste a URL, clip the range, watch it render, drag the waveform straight into your FL Studio playlist.',
+    'StashTrack is a VST3 by N9 Records for Windows, macOS 15+ (Intel and Apple Silicon), and Linux. Clip web audio and drag it into your FL Studio playlist.',
   alternates: {
     canonical: '/',
   },
   openGraph: {
     title: 'StashTrack',
     description:
-      'URL to playlist track in one motion. A VST3 sample grabber for beatmakers — Windows, macOS, and Linux.',
+      'A VST3 sample grabber for Windows, macOS 15+ (Intel and Apple Silicon), and Linux.',
     url: siteUrl,
     siteName: 'StashTrack',
     type: 'website',

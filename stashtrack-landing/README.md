@@ -32,16 +32,14 @@ bun run start -- -H 0.0.0.0 -p 3000
 
 ## Installer Download
 
-The download buttons point to the local redirect route:
+The download buttons use local routes that redirect to the latest GitHub release assets.
 
-```text
-/download/windows
-```
-
-That route asks the GitHub Releases API for the latest release and redirects to
-the newest `StashTrackv*Setup.exe` asset. Future installer releases do not need
-landing-page code changes as long as the release asset keeps that filename
-pattern.
+- `/download/windows` serves the Windows installer.
+- `/download/macos` serves `StashTrack-macOS.pkg`, the unsigned universal VST3
+  installer for Intel and Apple Silicon on macOS 15 Sequoia or later. Mac users
+  can install download tools with `brew install uv ffmpeg deno`. StashTrack uses
+  uv to run yt-dlp.
+- `/download/linux` serves the Linux x86_64 tarball.
 
 The visible version labels call `/api/latest-release`, which uses the same
 GitHub latest-release resolver and falls back to the last known installer if
@@ -68,4 +66,4 @@ only. No commercial use or profit is allowed. See the root `LICENSE.md`.
 
 ## Support
 
-Questions: [vsts@n9records.com](mailto:vsts@n9records.com)
+Email [stashtrack-support@n9records.com](mailto:stashtrack-support@n9records.com).

@@ -11,6 +11,8 @@ const VSREACT_URL = 'https://vsreact.n9records.com'
 const DOWNLOAD_URL = '/download/windows'
 const DOWNLOAD_MACOS_URL = '/download/macos'
 const DOWNLOAD_LINUX_URL = '/download/linux'
+const FL_STUDIO_PLUGIN_GUIDE_URL =
+  'https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_externalplugins.htm'
 
 type LatestReleaseResponse = {
   versionTag?: string
@@ -293,12 +295,13 @@ export default function Home() {
 
           <article className={styles.platformCard} data-reveal>
             <span className={styles.microLabel}>MACOS · VST3 PKG</span>
-            <h3>Unsigned (for now).</h3>
+            <h3>Intel and Apple Silicon.</h3>
             <p>
-              Installs to /Library/Audio/Plug-Ins/VST3. No Apple Developer ID
-              yet, so on first install: right-click the .pkg → Open, or allow
-              it in Privacy &amp; Security. Tools via{' '}
-              <code>brew install yt-dlp ffmpeg</code>.
+              One universal installer for macOS 15 Sequoia or later. It installs
+              the VST3 to /Library/Audio/Plug-Ins/VST3. If macOS blocks the unsigned
+              package, open System Settings, go to Privacy &amp; Security, and
+              click Open Anyway. Run <code>brew install uv ffmpeg deno</code> in
+              Terminal. StashTrack uses uv to run yt-dlp.
             </p>
             <a className={styles.ghostButton} href={DOWNLOAD_MACOS_URL} data-hover>
               DOWNLOAD .PKG
@@ -367,7 +370,8 @@ export default function Home() {
           <span>StashTrack — N9 Records</span>
         </div>
         <p>
-          Support: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+          Support: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> ·{' '}
+          <a href={FL_STUDIO_PLUGIN_GUIDE_URL}>Scan for plugins in FL Studio</a>
         </p>
         <p>
           Rendered natively by <a href={VSREACT_URL}>VSReacT</a>. Only sample

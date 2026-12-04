@@ -58,8 +58,12 @@ Grab the latest build for your platform from
 | Platform | Package | Notes |
 |---|---|---|
 | **Windows** | `StashTrackSetup.exe` | Bundles yt-dlp, ffmpeg, Deno, uv/uvx, and the VC++ runtime — a fresh PC needs nothing else. Installs to the system VST3 folder. |
-| **macOS** | `StashTrack-macOS.pkg` | Installs to `/Library/Audio/Plug-Ins/VST3`. Currently **unsigned** (no Apple Developer ID yet): right-click the .pkg → Open, or allow it under Privacy & Security. Install tools with `brew install yt-dlp ffmpeg`. |
+| **macOS** | `StashTrack-macOS.pkg` | Universal VST3 for Intel and Apple Silicon on macOS 15 Sequoia or later. Installs to `/Library/Audio/Plug-Ins/VST3`. |
 | **Linux** | `StashTrack-linux-x86_64.tar.gz` | Run `./install.sh` (installs to `~/.vst3`). Needs `ffmpeg` and `yt-dlp` on PATH. |
+
+On macOS, install the download tools with `brew install uv ffmpeg deno`. StashTrack uses `uv` to manage `yt-dlp`. The installer is unsigned. If macOS blocks it, follow Apple's **Open Anyway** steps in System Settings → Privacy & Security. [Apple Support](https://support.apple.com/en-us/102445)
+
+After installing or replacing an earlier build, run a verified plug-in scan in FL Studio's Plugin Manager. [FL Studio plug-in installation guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_externalplugins.htm)
 
 > **Legal notice:** downloading content may violate a site's Terms of Service
 > or copyright law. Only download content you own, have licensed, or otherwise

@@ -4,10 +4,10 @@
 #
 #   build-pkg.sh <path-to-StashTrack.vst3> <version> <out-dir>
 #
-# Runtime tools (yt-dlp, ffmpeg) are NOT bundled on macOS — install them with
-# `brew install yt-dlp ffmpeg`. The plugin falls back to uvx/PATH lookups.
-# The pkg is unsigned/unnotarized: right-click > Open (or allow in System
-# Settings > Privacy & Security) on first install.
+# Install runtime tools with `brew install uv ffmpeg deno` before downloading
+# audio. StashTrack uses uv to manage yt-dlp.
+# For the unsigned pkg, use Open Anyway under System Settings > Privacy &
+# Security if macOS blocks the installer.
 set -eu
 
 VST3_PATH="$1"

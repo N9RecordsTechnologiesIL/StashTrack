@@ -13,10 +13,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build and upload assets for (e.g. v0.8)"
+        description: "Existing release tag, or package version for a macOS preview (e.g. v0.8.2)"
         required: true
       macos_preview:
-        description: "Build a macOS installer as an Actions artifact without publishing a release"
+        description: "Build a macOS preview from the selected branch without publishing a release"
         type: boolean
         default: false
 
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: StashTrack
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ inputs.macos_preview && github.sha || env.RELEASE_TAG }}
       - uses: actions/checkout@v4
         with:
           repository: juce-framework/JUCE
