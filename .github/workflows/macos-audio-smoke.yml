@@ -1,0 +1,81 @@
+name: Intel macOS download smoke test
+
+on:
+  push:
+    branches: [codex/stashtrack-v082-macos-backport]
+    paths: [.github/workflows/macos-audio-smoke.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  native-download:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: N9RecordsTechnologiesIL/VSReacT
+          token: ${{ secrets.VSREACT_CHECKOUT_TOKEN }}
+      - uses: actions/checkout@v4
+        with:
+          path: StashTrack
+      - uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: "8.0.4"
+          path: JUCE
+
+      - name: Build the native download probe
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: "4"
+        run: |
+          cmake -S StashTrack -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DJUCE_SOURCE_DIR="$GITHUB_WORKSPACE/JUCE"
+          cmake --build build --target StashTrackDownloadProbe --config Release
+
+      - name: Test audio download on Intel macOS with a Finder-style PATH
+        timeout-minutes: 15
+        run: |
+          test "$(uname -m)" = x86_64
+          package="$RUNNER_TEMP/MacPorts-2.12.7-15-Sequoia.pkg"
+          curl -fsSL --retry 3 -o "$package" https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg
+          printf '%s  %s\n' '87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63' "$package" | shasum -a 256 -c -
+          sudo installer -pkg "$package" -target /
+          sudo /opt/local/bin/port -N install uv ffmpeg deno
+          test -x /opt/local/bin/uvx
+          python3 - "$PWD/build/StashTrackDownloadProbe_artefacts/Release/StashTrackDownloadProbe" /opt/local/bin/ffmpeg <<'PY'
+          from functools import partial
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+          from threading import Thread
+          import wave
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              source = root / 'fixture'
+              source.mkdir()
+              subprocess.run([sys.argv[2], '-nostdin', '-loglevel', 'error',
+                              '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100',
+                              '-t', '2', '-c:a', 'aac', str(source / 'tone.m4a')], check=True)
+              handler = partial(SimpleHTTPRequestHandler, directory=source)
+              with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+                  Thread(target=server.serve_forever, daemon=True).start()
+                  env = {**os.environ, 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin',
+                         'NO_PROXY': '127.0.0.1,localhost', 'no_proxy': '127.0.0.1,localhost'}
+                  output = root / 'output'
+                  url = f'http://127.0.0.1:{server.server_port}/tone.m4a'
+                  try:
+                      subprocess.run([sys.argv[1], url, str(output)], cwd=root, env=env,
+                                     check=True, timeout=180)
+                      files = list(output.glob('*.wav'))
+                      assert len(files) == 1, files
+                      with wave.open(str(files[0]), 'rb') as audio:
+                          assert audio.getnframes() > 0 and audio.getframerate() == 44100
+                  finally:
+                      server.shutdown()
+          PY
