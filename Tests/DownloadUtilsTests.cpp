@@ -4,6 +4,7 @@
 #include "../Source/UpdateUtils.h"
 #include "../Source/HistoryStore.h"
 
+#include <cstdlib>
 #include <iostream>
 
 namespace
@@ -91,8 +92,13 @@ namespace
         expect (command[command.indexOf ("--refresh-package") + 1] == "yt-dlp",
                 "uvx refresh should target the yt-dlp package");
         expect (command.contains ("--from"), "uvx command should choose the PyPI package explicitly");
+       #if JUCE_MAC
+        expect (command[command.indexOf ("--from") + 1] == "yt-dlp[default]@latest",
+                "macOS uvx command should include the latest yt-dlp package with EJS scripts");
+       #else
         expect (command[command.indexOf ("--from") + 1] == "yt-dlp@latest",
                 "uvx command should install/run the latest yt-dlp package");
+       #endif
         expect (command[command.indexOf ("--from") + 2] == "yt-dlp",
                 "uvx command should run the yt-dlp console command");
         expect (command.contains ("-f"), "command should request an explicit format");
@@ -234,7 +240,7 @@ namespace
                 "yt-dlp should fetch the EJS solver package through Deno/npm when needed");
     }
 
-    void uvxFallbackDoesNotUseBundledDenoOnlyOptions()
+    void uvxFallbackUsesPlatformDenoOptions()
     {
         const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
                                 .getChildFile ("StashTrackTests");
@@ -259,13 +265,51 @@ namespace
             toolDirectory);
 
         expect (command[0].containsIgnoreCase ("uvx"), "uvx should remain the fallback when bundled yt-dlp is missing");
-        expect (command[command.indexOf ("--from") + 1] == "yt-dlp@latest",
-                "uvx fallback should still request the latest yt-dlp package");
+       #if JUCE_MAC
+        expect (command[command.indexOf ("--js-runtimes") + 1]
+                    == "deno:" + toolDirectory.getChildFile ("deno").getFullPathName(),
+                "macOS uvx should pass the absolute Deno path to yt-dlp");
+       #else
         expect (! command.contains ("--js-runtimes"),
                 "uvx fallback should not pass options that older resolved yt-dlp executables may reject");
+       #endif
         expect (! command.contains ("--remote-components"),
                 "uvx fallback should not pass yt-dlp EJS options without a bundled yt-dlp executable");
     }
+
+   #if JUCE_MAC
+    void resolvesMacToolsFromPath()
+    {
+        const auto tools = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                               .getNonexistentChildFile ("StashTrack runtime tools", {}, false);
+        expect (tools.createDirectory().wasOk(), "test tool directory should be created");
+
+        for (const auto* name : { "uvx", "ffmpeg", "deno" })
+        {
+            const auto tool = tools.getChildFile (name);
+            expect (tool.replaceWithText ("#!/bin/sh\nexit 0\n") && tool.setExecutePermission (true),
+                    "test tools should be executable");
+        }
+
+        const auto* originalPath = std::getenv ("PATH");
+        const juce::String savedPath (originalPath != nullptr ? originalPath : "");
+        const auto hadPath = originalPath != nullptr;
+        expect (::setenv ("PATH", tools.getFullPathName().toRawUTF8(), 1) == 0,
+                "test should set a scoped PATH");
+
+        const auto command = StashTrack::buildYtDlpCommand ("https://example.com/audio.wav", tools);
+
+        expect ((hadPath ? ::setenv ("PATH", savedPath.toRawUTF8(), 1) : ::unsetenv ("PATH")) == 0,
+                "test should restore PATH");
+        expect (command[0] == tools.getChildFile ("uvx").getFullPathName(),
+                "macOS should launch uvx from PATH via its absolute path");
+        expect (command[command.indexOf ("--ffmpeg-location") + 1] == tools.getFullPathName(),
+                "macOS should pass the FFmpeg directory to yt-dlp");
+        expect (command[command.indexOf ("--js-runtimes") + 1] == "deno:" + tools.getChildFile ("deno").getFullPathName(),
+                "macOS should pass the Deno executable path to yt-dlp");
+        expect (tools.deleteRecursively(), "test tool directory should be removed");
+    }
+   #endif
 
     void rejectsEmptyAndNonHttpUrls()
     {
@@ -595,7 +639,10 @@ int main()
     longYoutubeClipUsesFfmpegSectionDownload();
     clippedDownloadsIncludeTimeRangeInOutputFilename();
     commandPrefersBundledYtDlpForYoutubeEjsWhenAvailable();
-    uvxFallbackDoesNotUseBundledDenoOnlyOptions();
+    uvxFallbackUsesPlatformDenoOptions();
+   #if JUCE_MAC
+    resolvesMacToolsFromPath();
+   #endif
     rejectsEmptyAndNonHttpUrls();
     parsesYtDlpProgressPercents();
     historyStoreRoundTrips();

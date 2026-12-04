@@ -3,6 +3,8 @@
 #if JUCE_WINDOWS
  #include <ShlObj.h>
  #include <windows.h>
+#elif JUCE_MAC
+ #include <unistd.h>
 #endif
 
 #include <cmath>
@@ -57,16 +59,38 @@ namespace
         return {};
     }
 
-    juce::String resolveExecutableForChildProcess (const juce::String& baseName,
-                                                   const juce::File& explicitToolDirectory = {})
+    juce::File findRuntimeExecutable (const juce::String& baseName,
+                                      const juce::File& explicitToolDirectory)
     {
-        if (const auto bundled = findBundledExecutable (baseName, explicitToolDirectory);
-            bundled.existsAsFile())
-        {
-            return bundled.getFullPathName();
-        }
+        if (const auto bundled = findBundledExecutable (baseName, explicitToolDirectory); bundled.existsAsFile())
+            return bundled;
 
-        return baseName;
+       #if JUCE_MAC
+        auto folders = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("PATH", {}), ":", {});
+
+        // GUI hosts may launch with a PATH that omits Homebrew and user tools.
+        folders.add (juce::File::getSpecialLocation (juce::File::userHomeDirectory)
+                         .getChildFile (".local/bin").getFullPathName());
+       #if JUCE_ARM
+        folders.add ("/opt/homebrew/bin");
+        folders.add ("/usr/local/bin");
+       #else
+        folders.add ("/usr/local/bin");
+        folders.add ("/opt/homebrew/bin");
+       #endif
+
+        for (const auto& folder : folders)
+        {
+            if (juce::File::isAbsolutePath (folder))
+            {
+                const auto candidate = juce::File (folder).getChildFile (baseName);
+                if (candidate.existsAsFile() && ::access (candidate.getFullPathName().toRawUTF8(), X_OK) == 0)
+                    return candidate;
+            }
+        }
+       #endif
+
+        return {};
     }
 
     juce::String summariseOutput (const juce::String& output)
@@ -480,7 +504,6 @@ juce::StringArray buildYtDlpCommand (const juce::String& url,
 {
     juce::StringArray command;
     const auto bundledYtDlp = findBundledExecutable ("yt-dlp", toolDirectory);
-    const auto deno = findBundledExecutable ("deno", toolDirectory);
     const auto usingBundledYtDlp = bundledYtDlp.existsAsFile();
 
     if (usingBundledYtDlp)
@@ -489,20 +512,34 @@ juce::StringArray buildYtDlpCommand (const juce::String& url,
     }
     else
     {
-        command.add (resolveExecutableForChildProcess ("uvx", toolDirectory));
+        const auto uvx = findRuntimeExecutable ("uvx", toolDirectory);
+        command.add (uvx.existsAsFile() ? uvx.getFullPathName() : "uvx");
         command.add ("--refresh-package");
         command.add ("yt-dlp");
         command.add ("--from");
+       #if JUCE_MAC
+        command.add ("yt-dlp[default]@latest"); // Includes the EJS scripts required by YouTube.
+       #else
         command.add ("yt-dlp@latest");
+       #endif
         command.add ("yt-dlp");
     }
 
-    if (usingBundledYtDlp && deno.existsAsFile())
+   #if JUCE_MAC
+    const auto deno = findRuntimeExecutable ("deno", toolDirectory);
+   #else
+    const auto deno = usingBundledYtDlp ? findRuntimeExecutable ("deno", toolDirectory) : juce::File();
+   #endif
+    if (deno.existsAsFile())
     {
         command.add ("--js-runtimes");
         command.add ("deno:" + deno.getFullPathName());
-        command.add ("--remote-components");
-        command.add ("ejs:npm");
+
+        if (usingBundledYtDlp)
+        {
+            command.add ("--remote-components");
+            command.add ("ejs:npm");
+        }
     }
 
     // bestaudio alone hard-fails on platforms without an audio-only stream
@@ -531,7 +568,7 @@ juce::StringArray buildYtDlpCommand (const juce::String& url,
                      + "-" + options.section.endTime.trim());
     }
 
-    if (const auto ffmpeg = findBundledExecutable ("ffmpeg", toolDirectory); ffmpeg.existsAsFile())
+    if (const auto ffmpeg = findRuntimeExecutable ("ffmpeg", toolDirectory); ffmpeg.existsAsFile())
     {
         command.add ("--ffmpeg-location");
         command.add (ffmpeg.getParentDirectory().getFullPathName());
@@ -661,10 +698,15 @@ DownloadJobResult downloadAudioWithYtDlp (const juce::String& url,
 
     juce::ChildProcess process;
     const auto command = buildYtDlpCommand (url, downloadFolder, options);
+   #if JUCE_MAC
+    constexpr auto launchFailureMessage = "Could not start the download tools. Install uv, ffmpeg, and deno with Homebrew, then try again.";
+   #else
+    constexpr auto launchFailureMessage = "Could not start yt-dlp. Run the StashTrack installer so yt-dlp.exe and its helper tools are copied next to the plug-in.";
+   #endif
 
     if (! process.start (command))
     {
-        result.message = "Could not start yt-dlp. Run the StashTrack installer so yt-dlp.exe and its helper tools are copied next to the plug-in.";
+        result.message = launchFailureMessage;
         return result;
     }
 
@@ -700,6 +742,14 @@ DownloadJobResult downloadAudioWithYtDlp (const juce::String& url,
     process.waitForProcessToFinish (5000);
     result.processOutput = collected.toString();
     result.exitCode = process.getExitCode();
+
+   #if JUCE_MAC
+    if (result.exitCode == 255 && result.processOutput.isEmpty())
+    {
+        result.message = launchFailureMessage;
+        return result;
+    }
+   #endif
 
     const auto analysis = analyseYtDlpOutput (result.processOutput, downloadFolder);
 

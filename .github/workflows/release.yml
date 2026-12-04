@@ -4,7 +4,7 @@ name: Release
 # (or on demand) and attaches them to the GitHub release for that tag.
 #
 #   Windows: full Inno Setup installer (bundles yt-dlp/ffmpeg/deno/uv/VC++).
-#   macOS:   unsigned .pkg installing the VST3 (tools via brew, not bundled).
+#   macOS:   unsigned .pkg installing the universal VST3 (tools via brew, not bundled).
 #   Linux:   tar.gz with the VST3 + install.sh (tools via apt, not bundled).
 
 on:
@@ -13,8 +13,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build and upload assets for (e.g. v0.8)"
+        description: "Existing release tag, or package version for a macOS preview (e.g. v0.8.2)"
         required: true
+      macos_preview:
+        description: "Build a macOS preview from the selected branch without publishing a release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -25,6 +29,7 @@ env:
 jobs:
   windows-installer:
     name: Windows installer
+    if: ${{ !inputs.macos_preview }}
     runs-on: blacksmith-8vcpu-windows-2025
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +52,8 @@ jobs:
 
       - name: Build installer
         shell: pwsh
+        env:
+          STASHTRACK_POSTHOG_KEY: ${{ secrets.STASHTRACK_POSTHOG_KEY }}
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File StashTrack/installer/windows/build-installer.ps1 `
             -Configuration Release -JuceDir "${{ github.workspace }}/JUCE"
@@ -64,7 +71,8 @@ jobs:
 
   macos-pkg:
     name: macOS pkg
-    runs-on: blacksmith-6vcpu-macos-latest
+    # JUCE's VST3 manifest step loads the plug-in's Intel slice on Sequoia.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,7 +81,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: StashTrack
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ inputs.macos_preview && github.sha || env.RELEASE_TAG }}
       - uses: actions/checkout@v4
         with:
           repository: juce-framework/JUCE
@@ -84,29 +92,103 @@ jobs:
       - name: Build UI bundle
         run: |
           bun install
+          bun run --cwd vsreact/js build:dist
+          bun run --cwd vsreact/js-posthog build:dist
           cd StashTrack/jsui-vsreact
           bun run build
 
       - name: Build VST3 (embedded bundle)
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: "4"
+          STASHTRACK_POSTHOG_KEY: ${{ secrets.STASHTRACK_POSTHOG_KEY }}
         run: |
           cmake -S StashTrack -B build -DCMAKE_BUILD_TYPE=Release \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DJUCE_SOURCE_DIR="${{ github.workspace }}/JUCE" -DSTASHTRACK_VSREACT_DEV=OFF
-          cmake --build build --target StashTrack_VST3 --config Release --parallel 4
+          cmake --build build --target StashTrack_VST3 --config Release
 
-      - name: Package + upload
+      - name: Verify and package the universal VST3
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          VST3="build/StashTrack_artefacts/Release/VST3/StashTrack.vst3"
+          BINARY="$VST3/Contents/MacOS/StashTrack"
+          lipo "$BINARY" -verify_arch arm64 x86_64
+          lipo "$BINARY" -archs
+          sh StashTrack/installer/macos/build-pkg.sh "$VST3" "$VERSION" dist
+          cp "dist/StashTrackv${VERSION}-macOS.pkg" "dist/StashTrack-macOS.pkg"
+
+      - name: Upload preview installer
+        if: ${{ inputs.macos_preview }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: StashTrack-macOS-preview
+          path: dist/StashTrack-macOS.pkg
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Test audio download on Intel macOS with a Finder-style PATH
+        if: ${{ inputs.macos_preview }}
+        timeout-minutes: 15
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          test "$(uname -m)" = x86_64
+          cmake --build build --target StashTrackTests StashTrackDownloadProbe --config Release --parallel 4
+          ctest --test-dir build -C Release -R '^StashTrackDownloadUtils$' --output-on-failure
+          brew_bin="$(brew --prefix)/bin"
+          for tool in uv ffmpeg deno; do
+            if [[ ! -x "$brew_bin/$tool" ]]; then brew install "$tool"; fi
+          done
+          test -x "$brew_bin/uvx"
+          python3 - "$PWD/build/StashTrackDownloadProbe_artefacts/Release/StashTrackDownloadProbe" "$brew_bin/ffmpeg" <<'PY'
+          from functools import partial
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+          from threading import Thread
+          import wave
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              source = root / 'fixture'
+              source.mkdir()
+              subprocess.run([sys.argv[2], '-nostdin', '-loglevel', 'error',
+                              '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100',
+                              '-t', '2', '-c:a', 'aac', str(source / 'tone.m4a')], check=True)
+              handler = partial(SimpleHTTPRequestHandler, directory=source)
+              with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+                  Thread(target=server.serve_forever, daemon=True).start()
+                  env = {**os.environ, 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin',
+                         'NO_PROXY': '127.0.0.1,localhost', 'no_proxy': '127.0.0.1,localhost'}
+                  output = root / 'output'
+                  url = f'http://127.0.0.1:{server.server_port}/tone.m4a'
+                  try:
+                      subprocess.run([sys.argv[1], url, str(output)], cwd=root, env=env,
+                                     check=True, timeout=180)
+                      files = list(output.glob('*.wav'))
+                      assert len(files) == 1, files
+                      with wave.open(str(files[0]), 'rb') as audio:
+                          assert audio.getnframes() > 0 and audio.getframerate() == 44100
+                  finally:
+                      server.shutdown()
+          PY
+
+      - name: Upload release installers
+        if: ${{ !inputs.macos_preview }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ env.RELEASE_TAG }}"
+          TAG="$RELEASE_TAG"
           VERSION="${TAG#v}"
-          VST3=$(find build -type d -name "StashTrack.vst3" | head -n 1)
-          sh StashTrack/installer/macos/build-pkg.sh "$VST3" "$VERSION" dist
-          cp "dist/StashTrackv${VERSION}-macOS.pkg" "dist/StashTrack-macOS.pkg"
           gh release create "$TAG" --repo N9RecordsTechnologiesIL/StashTrack --title "StashTrack $TAG" --notes "Automated multi-platform build." 2>/dev/null || true
           gh release upload "$TAG" "dist/StashTrackv${VERSION}-macOS.pkg" "dist/StashTrack-macOS.pkg" --repo N9RecordsTechnologiesIL/StashTrack --clobber
 
   linux-tarball:
     name: Linux tarball
+    if: ${{ !inputs.macos_preview }}
     runs-on: blacksmith-8vcpu-ubuntu-2204
     steps:
       - uses: actions/checkout@v4
@@ -138,6 +220,8 @@ jobs:
           bun run build
 
       - name: Build VST3 (embedded bundle)
+        env:
+          STASHTRACK_POSTHOG_KEY: ${{ secrets.STASHTRACK_POSTHOG_KEY }}
         run: |
           cmake -S StashTrack -B build -DCMAKE_BUILD_TYPE=Release \
             -DJUCE_SOURCE_DIR="${{ github.workspace }}/JUCE" -DSTASHTRACK_VSREACT_DEV=OFF
